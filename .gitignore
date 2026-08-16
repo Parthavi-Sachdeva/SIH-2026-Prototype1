@@ -1,0 +1,4 @@
+.venv/
+__pycache__/
+events.db
+.local-encryption.key

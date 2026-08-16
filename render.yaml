@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: sentinel-exam-demo
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 1 --bind 0.0.0.0:$PORT app:app
+    healthCheckPath: /api/session
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: FLASK_SESSION_SECRET
+        generateValue: true
+      - key: EXAM_ADMIN_PASSWORD
+        generateValue: true
+      - key: EXAM_PROCTOR_PASSWORD
+        generateValue: true

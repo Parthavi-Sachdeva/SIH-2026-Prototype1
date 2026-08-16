@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>GarudVision— Privacy-First Integrity</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="ambient one"></div><div class="ambient two"></div>
+  <section id="login" class="login-shell">
+    <div class="brand"><span class="brand-mark">S</span><span>GarudVision</span></div>
+    <div class="login-card">
+      <p class="eyebrow">EDGE INTELLIGENCE</p><h1>Integrity without surveillance.</h1>
+      <p class="muted">Explainable, human-reviewed signals. No face recognition. No video retained.</p>
+      <label>Username<input id="username" value="proctor" autocomplete="username"></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password"></label>
+      <button class="primary wide" onclick="login()">Enter secure dashboard <span>→</span></button>
+      <p id="login-error" class="error" aria-live="polite"></p>
+      <div class="demo-hint"><strong>Demo access</strong><br><code>proctor / change-me-proctor</code><br><code>admin / change-me-admin</code></div>
+    </div>
+    <p class="login-foot">Local-first prototype · All alerts require human review</p>
+  </section>
+
+  <main id="dashboard" class="hidden">
+    <header class="topbar"><a class="brand"><span class="brand-mark">S</span><span>Sentinel Exam</span></a><div class="top-actions"><span id="status" class="status">Checking system…</span><button class="button-quiet" onclick="logout()">Sign out</button></div></header>
+    <div class="layout">
+      <aside class="sidebar"><p class="eyebrow">LOCAL CONTROL</p><h2>Privacy-first<br>exam integrity.</h2><nav><a class="active">Overview</a><a href="#session">Exam session</a><a href="#monitoring">Monitoring</a><a href="#review">Review queue</a></nav><div class="privacy-mini"><span>✓</span><p><strong>Privacy boundary</strong><br>Frames and landmarks stay on the device.</p></div></aside>
+      <section class="content">
+        <div class="page-heading"><div><p class="eyebrow">LIVE OVERSIGHT</p><h1>Exam integrity dashboard</h1><p class="muted">Use signals as context—not as evidence. Human review always decides.</p></div><div class="session-chip" id="session-chip">No active session</div></div>
+
+        <section class="notice"><span class="notice-icon">✓</span><p><strong>Designed for data minimisation.</strong> Video is analysed in memory and discarded. The system retains only encrypted alert metadata, access logs, and review decisions.</p></section>
+
+        <section id="session" class="panel"><div class="panel-title"><div><p class="eyebrow">01 — SETUP</p><h2>Anonymous exam session</h2></div><span class="pill">Required before monitoring</span></div><div class="session-form"><label>Session label<input id="session-label" placeholder="e.g., Hall A — Demo 1" maxlength="80"></label><button class="primary" onclick="startSession()">Start session</button><button class="button-secondary" onclick="endSession()">End session</button></div><p id="session-status" class="helper">Use labels only—never student names or roll numbers.</p><div id="session-stats" class="metric-row"></div></section>
+
+        <section id="monitoring" class="monitor-grid"><article class="panel monitor-card"><p class="eyebrow">02A — FALLBACK</p><h2>Local camera monitor</h2><p class="muted">OpenCV detects multiple people, movement and sustained absence.</p><div class="control-line"><label>Camera<input id="camera" type="number" value="0" min="0"></label><button class="primary" onclick="start()">Start</button><button class="button-secondary" onclick="stop()">Stop</button></div></article><article class="panel monitor-card featured"><p class="eyebrow">02B — RECOMMENDED</p><h2>Browser landmark sensing</h2><p class="muted">MediaPipe runs in this browser. Only derived flags leave the device.</p><div class="control-line"><button id="browser-start" class="primary" onclick="startBrowserSensor()">Enable sensing</button><button class="button-secondary" onclick="stopBrowserSensor()">Stop</button></div><p id="sensor-status" class="helper">Not started</p><video id="sensor-video" class="hidden" autoplay muted playsinline></video></article></section>
+
+        <section id="review" class="panel"><div class="panel-title"><div><p class="eyebrow">03 — HUMAN DECISION</p><h2>Review queue</h2><p class="muted">Every alert can be dismissed or escalated after context is checked.</p></div><button id="delete" class="button-danger" onclick="clearEvents()">Delete alerts</button></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Signal</th><th>Confidence</th><th>Explanation</th><th>Decision</th></tr></thead><tbody id="events"><tr><td colspan="5" class="empty">No alerts recorded.</td></tr></tbody></table></div></section>
+      </section>
+    </div>
+  </main>
+<script>
+let role=null, timer=null;
+const $ = selector => document.querySelector(selector);
+async function api(url,options={}){const r=await fetch(url,{headers:{'Content-Type':'application/json'},...options});if(r.status===401){showLogin();throw new Error('Sign in required')}return r}
+function showLogin(){$('#dashboard').classList.add('hidden');$('#login').classList.remove('hidden');if(timer)clearInterval(timer)}
+async function login(){$('#login-error').textContent='';const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('#username').value,password:$('#password').value})});const data=await r.json();if(!r.ok){$('#login-error').textContent=data.error;return}role=data.role;$('#login').classList.add('hidden');$('#dashboard').classList.remove('hidden');deleteButton();refresh();timer=setInterval(refresh,2500)}
+async function logout(){await fetch('/api/logout',{method:'POST'});showLogin()}
+function deleteButton(){$('#delete').style.display=role==='admin'?'inline-flex':'none'}
+async function status(){const s=await (await api('/api/status')).json();const e=$('#status');e.textContent=s.running?'● Monitoring locally':'● Monitor stopped';e.className=s.running?'status online':'status';if(s.last_error){e.textContent='! '+s.last_error;e.className='status warning'}}
+async function events(){const rows=await (await api('/api/events')).json();$('#events').innerHTML=rows.length?rows.map(e=>`<tr><td>${new Date(e.created_at).toLocaleString()}</td><td><span class="signal">${e.event_type.replaceAll('_',' ')}</span></td><td>${Math.round(e.confidence*100)}%</td><td>${e.details}</td><td><select onchange="review(${e.id},this.value)"><option value="pending" ${e.review_status==='pending'?'selected':''}>Pending</option><option value="dismissed" ${e.review_status==='dismissed'?'selected':''}>Dismissed</option><option value="escalated" ${e.review_status==='escalated'?'selected':''}>Escalated</option></select><small>${e.reviewed_by?`by ${e.reviewed_by}`:''}</small></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No alerts recorded for this session.</td></tr>'}
+async function review(id,status){await api(`/api/events/${id}/review`,{method:'POST',body:JSON.stringify({status})});events()}
+async function sessionInfo(){const data=await (await api('/api/sessions')).json();const active=data.sessions.find(s=>s.id===data.active_session_id);$('#session-status').textContent=active?`Active session: ${active.label} · ID ${active.id}`:'Use labels only—never student names or roll numbers.';$('#session-chip').textContent=active?`Session ${active.id} active`:'No active session';const stats=await (await api('/api/sessions/stats')).json();$('#session-stats').innerHTML=stats.session_id?`<span><b>${stats.total}</b> total alerts</span>${stats.by_type.map(x=>`<span><b>${x.count}</b> ${x.event_type.replaceAll('_',' ')}</span>`).join('')}`:''}
+async function refresh(){try{await status();await sessionInfo();await events()}catch{}}
+async function start(){const r=await api('/api/monitor/start',{method:'POST',body:JSON.stringify({camera:+$('#camera').value})});if(!r.ok){alert((await r.json()).error);return}refresh()}
+async function stop(){await api('/api/monitor/stop',{method:'POST'});refresh()}
+async function startSession(){const r=await api('/api/sessions',{method:'POST',body:JSON.stringify({label:$('#session-label').value})});if(!r.ok){alert((await r.json()).error);return}refresh()}
+async function endSession(){const r=await api('/api/sessions/end',{method:'POST'});if(!r.ok){alert((await r.json()).error);return}window.stopBrowserSensor?.();refresh()}
+async function clearEvents(){if(confirm('Delete every local alert record?')){await api('/api/events',{method:'DELETE'});events()}}
+(async()=>{const s=await (await fetch('/api/session')).json();if(s.username){role=s.role;$('#login').classList.add('hidden');$('#dashboard').classList.remove('hidden');deleteButton();refresh();timer=setInterval(refresh,2500)}})();
+</script><script type="module" src="/static/sensor.js"></script></body></html>
